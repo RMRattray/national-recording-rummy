@@ -63,8 +63,8 @@ def forms_meld(cards: List[Card]) -> MeldType:
     if (len(cards) < 3):
         return MeldType.NONE 
     
-    rank = cards[0].rank 
-    if all(card.rank == rank and card.meld_type != MeldType.RUN for card in cards):
+    rank = cards[0].rank.value % 13
+    if all(card.rank.value % 13 == rank and card.meld_type != MeldType.RUN for card in cards):
         if (rank == Rank.ACE):
             for card in cards:
                 card.rank = Rank.HIGH_ACE
@@ -189,6 +189,50 @@ class RummyGame:
         self.current_player_has_drawn = True
         return card
     
+    def check_discard_choice(self, player_id: int, drawn_cards: List[Card]) -> bool:
+        pool = set(drawn_cards)
+        drawn_card = drawn_cards[0]
+        pool.update(self.players_hands[player_id])
+        for each_meld_set in self.players_melds.values():
+            for each_meld in each_meld_set:
+                pool.update(each_meld.cards)
+        
+        # Check if can make a set
+        set_cards = 0
+        for suit in Suit:
+            relevant_card = Card(suit, drawn_card.rank, MeldType.NONE)
+            alt_relevant_card = Card(suit, drawn_card.rank, MeldType.SET)
+            if relevant_card in pool or alt_relevant_card in pool:
+                set_cards += 1
+                if set_cards >= 3:
+                    return True
+
+        # Check if can make a run
+        ranks = list(range(max(drawn_card.rank.value - 2, Rank.ACE.value), min(drawn_card.rank.value + 2, Rank.HIGH_ACE.value) + 1))
+        have = [False] * len(ranks)
+        for i, rank_val in enumerate(ranks):
+            relevant_cards = [Card(drawn_card.suit, Rank(rank_val), MeldType.NONE), Card(drawn_card.suit, Rank(rank_val), MeldType.RUN)]
+            if rank_val == Rank.HIGH_ACE.value:
+                relevant_cards.append(Card(drawn_card.suit, Rank.ACE, MeldType.NONE))
+            for relevant_card in relevant_cards:
+                if relevant_card in pool:
+                    have[i] = True
+                    if (i >= 2 and have[i - 1] and have[i - 2]):
+                        return True
+        # Check if can make run if played high
+        if (drawn_card.rank == Rank.ACE):
+            ranks = [Rank.QUEEN, Rank.KING]
+            have = [False, False]
+            for i, rank_val in enumerate(ranks):
+                relevant_cards = [Card(drawn_card.suit, Rank(rank_val), MeldType.NONE), Card(drawn_card.suit, Rank(rank_val), MeldType.RUN)]
+                for relevant_card in relevant_cards:
+                    if relevant_card in pool:
+                        have[i] = True
+            if have[0] and have[1]:
+                return True
+
+        return False
+
     def draw_from_discard(self, player_id: int, card: Card) -> bool:
         """
         Draw a specific card from the discard pile.
@@ -217,6 +261,9 @@ class RummyGame:
         try:
             card_index = self.discard_pile.index(card)
             drawn_cards = self.discard_pile[card_index:]
+            if (card_index != len(self.discard_pile) - 1) and not self.check_discard_choice(player_id, drawn_cards):
+                self.event_log.append(f"{self.player_names[self.player_ids.index(player_id)]} attempted to draw a card from within the discard pile that did not form a meld")
+                return None
             self.discard_pile = self.discard_pile[:card_index]
             self.players_hands[player_id] += drawn_cards
             match len(drawn_cards):
@@ -231,6 +278,9 @@ class RummyGame:
             self.current_player_has_drawn = True
             return True
         except ValueError:
+            return False
+        except Exception as e:
+            print(f"Error: {e}")
             return False
     
     def play_meld(self, player_id: int, cards: List[Card]) -> bool:

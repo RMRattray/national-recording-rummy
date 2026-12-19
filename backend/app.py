@@ -270,7 +270,7 @@ def game_move():
         #     }, room=player_connections[player_id])
         return jsonify({"success": True, "game_state": get_game_for_player(game_id, player_id)}), 200
     except Exception as e:
-        return jsonify({"success": False, "message": f"Error handling game move: {str(e)}"}), 
+        return jsonify({"success": False, "message": f"Error handling game move: {str(e)}"}), 400
 
 @app.route("/quit", methods=["POST"])
 @cross_origin()

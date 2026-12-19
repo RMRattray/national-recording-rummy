@@ -53,9 +53,9 @@ export function formsMeld(cards: Set<Card>): boolean {
     }
 
     // ----- Check for SET -----
-    const firstRank = list[0].rank;
+    const firstRank = list[0].rank % 13; // ace and high ace are same for sets
     const isSet = list.every(
-        card => card.rank === firstRank && card.meld_type !== MeldType.RUN
+        card => (card.rank % 13 === firstRank) && card.meld_type !== MeldType.RUN
     );
 
     if (isSet) {
